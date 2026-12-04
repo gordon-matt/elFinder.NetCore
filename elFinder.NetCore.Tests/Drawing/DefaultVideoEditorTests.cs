@@ -20,6 +20,23 @@ public class DefaultVideoEditorTests
     public void CanProcessFile_MatchesVideoExtensions(string extension, bool expected) =>
         Assert.Equal(expected, editor.CanProcessFile(extension));
 
+    [Theory]
+    [InlineData(true, "scale=120:120:force_original_aspect_ratio=decrease")]
+    [InlineData(false, "scale=120:120")]
+    public void BuildCapture_SeeksOnTheInputAndScalesOneFrame(bool keepAspectRatio, string scale)
+    {
+        string arguments = DefaultVideoEditor.BuildCapture(
+            @"C:\clips\a.mp4",
+            @"C:\temp\frame.jpg",
+            TimeSpan.FromSeconds(1.5),
+            120,
+            keepAspectRatio).Arguments;
+
+        Assert.Equal(
+            $"-nostdin -protocol_whitelist file -ss 00:00:01.500 -i \"C:\\clips\\a.mp4\" -an -frames:v 1 -vf \"{scale}\" -q:v 5 \"C:\\temp\\frame.jpg\" -y",
+            arguments);
+    }
+
     [Fact]
     public async Task GetVideoSize_ReadsAviHeaderWithoutFfmpeg()
     {

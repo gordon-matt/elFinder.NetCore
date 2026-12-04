@@ -18,8 +18,8 @@ builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLi
 
 var app = builder.Build();
 
-// Video thumbnails need ffmpeg and ffprobe. An official build is downloaded into ./ffmpeg
-// only when neither is already installed. That folder is gitignored.
+// Video thumbnails need ffmpeg and ffprobe. A prebuilt copy is downloaded into ./ffmpeg
+// only when neither is already installed. That folder is gitignored. The download is GPL-licensed.
 var ffmpegLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FFmpeg");
 try
 {

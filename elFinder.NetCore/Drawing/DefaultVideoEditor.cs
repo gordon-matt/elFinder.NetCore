@@ -1,7 +1,6 @@
 using System.Drawing;
-using System.Globalization;
 using elFinder.NetCore.Ffmpeg;
-using Xabe.FFmpeg;
+using FFMpegCore;
 
 namespace elFinder.NetCore.Drawing;
 
@@ -71,13 +70,9 @@ public class DefaultVideoEditor : IVideoEditor
 
     private static async Task<TimeSpan> GetMidpointAsync(string videoPath, CancellationToken cancellationToken)
     {
-        var media = await FFmpeg.GetMediaInfo(videoPath, cancellationToken);
+        // Duration is the longest of the container and its streams, so a missing container duration still yields a midpoint.
+        var media = await FFProbe.AnalyseAsync(videoPath, cancellationToken: cancellationToken);
         var duration = media.Duration;
-        if (duration <= TimeSpan.Zero)
-        {
-            duration = media.VideoStreams.FirstOrDefault()?.Duration ?? TimeSpan.Zero;
-        }
-
         return duration > TimeSpan.Zero
             ? TimeSpan.FromTicks(duration.Ticks / 2)
             : TimeSpan.Zero;
@@ -95,26 +90,11 @@ public class DefaultVideoEditor : IVideoEditor
         timeout.CancelAfter(CaptureTimeout);
         try
         {
-            // -ss before -i stops at the nearest keyframe, so ffmpeg does not decode up to the exact time.
-            // The scale filter writes a thumbnail-sized frame. Snapshot() would probe the file again and
-            // leave a full-size image for Magick to shrink.
-            string seek = at.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
-            string scale = keepAspectRatio
-                ? $"scale={size}:{size}:force_original_aspect_ratio=decrease"
-                : $"scale={size}:{size}";
-            string arguments = string.Join(' ',
-                "-nostdin",
-                "-protocol_whitelist", "file",
-                "-ss", seek,
-                "-i", Quote(videoPath),
-                "-an",
-                "-frames:v", "1",
-                "-vf", scale,
-                "-q:v", "5",
-                "-y",
-                Quote(outputPath));
+            // Kill ffmpeg as soon as the capture is cancelled. The library otherwise waits five seconds.
+            await BuildCapture(videoPath, outputPath, at, size, keepAspectRatio)
+                .CancellableThrough(timeout.Token, TimeSpan.Zero)
+                .ProcessAsynchronously();
 
-            await FFmpeg.Conversions.New().Start(arguments, timeout.Token);
             return File.Exists(outputPath) && new FileInfo(outputPath).Length > 0;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -127,7 +107,28 @@ public class DefaultVideoEditor : IVideoEditor
         }
     }
 
-    private static string Quote(string path) => "\"" + path.Replace("\"", "\\\"") + "\"";
+    /// <summary>
+    /// Seeking on the input stops at the nearest keyframe, so ffmpeg does not decode up to the exact time.
+    /// The scale filter writes a thumbnail-sized frame, and <c>force_original_aspect_ratio=decrease</c> keeps that frame inside the box.
+    /// <c>protocol_whitelist</c> keeps ffmpeg on local files.
+    /// </summary>
+    internal static FFMpegArgumentProcessor BuildCapture(string videoPath, string outputPath, TimeSpan at, int size, bool keepAspectRatio)
+    {
+        string scale = keepAspectRatio
+            ? $"{size}:{size}:force_original_aspect_ratio=decrease"
+            : $"{size}:{size}";
+
+        return FFMpegArguments
+            .FromFileInput(videoPath, options => options
+                .WithCustomArgument("-nostdin")
+                .WithCustomArgument("-protocol_whitelist file")
+                .WithStartTime(at))
+            .OutputToFile(outputPath, options => options
+                .DisableAudio()
+                .WithFrameCount(1)
+                .WithVideoFilters(filters => filters.WithCustomFilter("scale", scale))
+                .WithVideoQualityScale(5));
+    }
 
     private static void TryDelete(string path)
     {
@@ -148,7 +149,7 @@ public class DefaultVideoEditor : IVideoEditor
         try
         {
             using var stream = File.OpenRead(videoPath);
-            if (MetadataReader.TryReadSize(stream, out Size headerSize))
+            if (MetadataReader.TryReadSize(stream, out var headerSize))
             {
                 return headerSize;
             }
@@ -160,18 +161,11 @@ public class DefaultVideoEditor : IVideoEditor
 
         try
         {
-            var mediaInfo = await FFmpeg.GetMediaInfo(videoPath);
+            var mediaInfo = await FFProbe.AnalyseAsync(videoPath);
             var videoStream = mediaInfo.VideoStreams.FirstOrDefault();
-
-            return videoStream is not null
-                ? videoStream.Width <= 0 || videoStream.Height <= 0
-                    ? null
-                    : new()
-                    {
-                        Width = videoStream.Width,
-                        Height = videoStream.Height
-                    }
-                : null;
+            return videoStream?.Width is not int width || videoStream.Height is not int height || width <= 0 || height <= 0
+                ? null
+                : new Size(width, height);
         }
         catch
         {

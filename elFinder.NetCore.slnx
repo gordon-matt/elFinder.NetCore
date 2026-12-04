@@ -1,4 +1,14 @@
 <Solution>
+  <Folder Name="/_Solution Items/">
+    <File Path=".cursorignore" />
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="README.md" />
+    <File Path="security-log.md" />
+  </Folder>
   <Project Path="elFinder.NetCore.Tests/elFinder.NetCore.Tests.csproj" />
   <Project Path="elFinder.NetCore.Web/elFinder.NetCore.Web.csproj" />
   <Project Path="elFinder.NetCore/elFinder.NetCore.csproj" />

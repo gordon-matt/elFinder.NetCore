@@ -26,7 +26,7 @@
 	<ItemGroup>
 		<PackageReference Include="Magick.NET-Q8-AnyCPU" />
 		<PackageReference Include="MetadataExtractor" />
-		<PackageReference Include="Xabe.FFmpeg" />
-		<PackageReference Include="Xabe.FFmpeg.Downloader" />
+		<PackageReference Include="FFMpegCore" />
+		<PackageReference Include="FFMpegCore.Extensions.Downloader" />
 	</ItemGroup>
 </Project>
